@@ -71,14 +71,13 @@ House-Prices-Advanced-Regression-Techniques/
 │   └── sample_submission.csv   # facultatif
 ├── Notebook/
 │   └── atelier_house_prices.ipynb   # notebook principal de l'atelier
-├── tests/
-│   └── test_model.py
+├── Presentation/
+│   ├── Presentation_House_Prices_20_slides.pptx   # support de présentation (20 diapositives)
+│   └── Presentation_House_Prices_20_slides.pdf    # export PDF
 ├── app.py                      # application Streamlit de démonstration
-├── model.py                    # pipeline d'entraînement et de prédiction
+├── run_app.sh                  # lance l'application (venv + dépendances si besoin)
+├── model.py                    # pipeline d'entraînement et de prédiction (notebook + app)
 ├── requirements.txt
-├── Dockerfile
-├── railway.json
-├── .dockerignore
 ├── .gitattributes
 └── .gitignore
 ```
@@ -335,9 +334,18 @@ Le pipeline final (gradient boosting) est entraîné sur tout `train.csv`, puis 
 Une application de démonstration est fournie dans `app.py`. Elle réutilise le pipeline de `model.py` :
 
 ```bash
+# Option la plus simple : crée le venv et lance l'application
+./run_app.sh
+
+# Ou manuellement
+python3 -m venv .venv
+source .venv/bin/activate      # Windows : .venv\Scripts\activate
 python -m pip install -r requirements.txt
 streamlit run app.py
 ```
+
+> Le lancement direct `streamlit run app.py` échoue si `streamlit` n'est pas installé
+> dans l'environnement Python actif (`zsh: command not found: streamlit`).
 
 Elle nécessite `data/train.csv` et propose :
 
@@ -345,10 +353,11 @@ Elle nécessite `data/train.csv` et propose :
 - **Prédire un fichier** : import de `test.csv` et téléchargement d'une soumission `Id, SalePrice` ;
 - **Explorer les données** : quelques statistiques et graphiques sur `SalePrice`.
 
-## Tests
+---
 
-Les tests unitaires vérifient le pipeline sur de petites données synthétiques :
+## Présentation
 
-```bash
-python -m unittest discover -s tests
-```
+Le support de présentation du projet (20 diapositives) se trouve dans `Presentation/` :
+
+- `Presentation_House_Prices_20_slides.pptx` — présentation PowerPoint éditable, avec les notes du présentateur ;
+- `Presentation_House_Prices_20_slides.pdf` — export PDF pour projection ou diffusion.

@@ -99,7 +99,7 @@ def manual_prediction(model, training_data: pd.DataFrame, display_mode: str) -> 
         kitchen_qual = columns[0].selectbox("Qualité de la cuisine (KitchenQual)", options["KitchenQual"], index=2)
         central_air = columns[1].selectbox("Climatisation centrale (CentralAir)", options["CentralAir"])
 
-        submitted = st.form_submit_button("Estimer le prix", type="primary", use_container_width=True)
+        submitted = st.form_submit_button("Estimer le prix", type="primary", width="stretch")
 
     if not submitted:
         return
@@ -132,7 +132,7 @@ def manual_prediction(model, training_data: pd.DataFrame, display_mode: str) -> 
             "Estimation produite par le modèle entraîné sur data/train.csv. "
             "Une prédiction est une estimation statistique, pas une expertise immobilière."
         )
-        st.dataframe(house.T.rename(columns={0: "Valeur utilisée"}), use_container_width=True)
+        st.dataframe(house.T.rename(columns={0: "Valeur utilisée"}), width="stretch")
 
 
 def batch_prediction(model, display_mode: str) -> None:
@@ -163,7 +163,7 @@ def batch_prediction(model, display_mode: str) -> None:
     st.dataframe(
         predictions.head(100).style.format({TARGET_COLUMN: "{:,.0f}"}),
         hide_index=True,
-        use_container_width=True,
+        width="stretch",
     )
     if len(predictions) > 100:
         st.caption(f"Affichage des 100 premières lignes sur {len(predictions):,}.")
@@ -230,7 +230,7 @@ def exploration_page(training_data: pd.DataFrame, display_mode: str) -> None:
         neighborhoods = training_data["Neighborhood"].value_counts().head(15)
         st.bar_chart(neighborhoods)
         st.subheader("Aperçu des données")
-        st.dataframe(training_data.head(20), hide_index=True, use_container_width=True)
+        st.dataframe(training_data.head(20), hide_index=True, width="stretch")
 
 
 def main() -> None:
