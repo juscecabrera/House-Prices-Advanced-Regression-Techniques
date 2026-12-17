@@ -100,7 +100,7 @@ data/
 - `data_description.txt` : description officielle de chaque variable et de ses modalités.
 - La soumission attendue par Kaggle contient deux colonnes : `Id` et `SalePrice`.
 
-Le notebook contient également un **dictionnaire des données traduit en français**, qui décrit les 81 colonnes et regroupe les variables par thème (terrain, bâtiment, sous-sol, intérieur, garage et extérieur, vente).
+Le notebook contient également un **dictionnaire des données traduit en français**, qui décrit les **16 variables clés** (identifiant, cible et variables explicatives principales) avec leur type, leur signification et leurs unités ou modalités.
 
 ---
 
@@ -132,7 +132,7 @@ Bibliothèques utilisées : `pandas`, `numpy`, `matplotlib`, `seaborn` et `sciki
 - la liste des variables, leurs types et leurs valeurs manquantes ;
 - les premiers ordres de grandeur (`describe`) ;
 - le dictionnaire officiel `data_description.txt` ;
-- un **dictionnaire des données en français** : les 81 variables (identifiant, cible et 79 variables explicatives) avec leur catégorie, leur type, leur signification et leurs modalités ou unités ;
+- un **dictionnaire des données en français** : les 16 variables les plus importantes (`SalePrice`, `OverallQual`, `GrLivArea`, `TotalBsmtSF`, `GarageCars`, `YearBuilt`, `YearRemodAdd`, `Neighborhood`, `MSZoning`, `LotArea`, `FullBath`, `TotRmsAbvGrd`, `Fireplaces`, `ExterQual`, `KitchenQual`, `BsmtQual`) avec leur type, leur signification et leurs modalités ou unités ;
 - les statistiques de la cible `SalePrice`.
 
 ### Ce que l'on apprend
@@ -212,31 +212,86 @@ Le notebook trace la relation entre surface habitable et prix, l'évolution du p
 
 ### 4.1 La méthode
 
-Le notebook construit un pipeline scikit-learn :
+Le notebook construit trois approches comparées sur les mêmes données :
 
-1. **Ingénierie de variables** : surface totale, nombre de salles de bain, surface de porche, âge de la maison, âge de la rénovation, présence de garage, de piscine, de sous-sol, d'étage, de cheminée.
-2. **Prétraitement** : imputation des valeurs manquantes (médiane pour le numérique, mode pour le catégoriel), standardisation des variables numériques, encodage one-hot des catégories.
-3. **Cible transformée** : entraînement sur `log1p(SalePrice)`, puis retour aux dollars avec `expm1`.
-4. **Évaluation** : validation croisée `KFold` à 5 plis avec le **RMSLE** (RMSE dans l'espace logarithmique), la métrique officielle de la compétition.
-5. **Comparaison** : référence naïve (médiane), régression Ridge, gradient boosting (`HistGradientBoostingRegressor`).
+1. **Référence simple (médiane)** : prédit toujours le prix médian des maisons d'entraînement, sans utiliser aucune variable. La médiane est préférée à la moyenne car elle est robuste aux ventes très chères.
+2. **Régression Ridge** : modèle linéaire pénalisé (`alpha=10`), simple, robuste et adapté aux variables corrélées.
+3. **Gradient boosting (`HistGradientBoostingRegressor`)** : ensemble d'arbres qui capte les relations non linéaires et les interactions (qualité, surface, quartier…).
 
-### 4.2 Résultats attendus
+Le pipeline scikit-learn réalise :
 
-Le notebook affiche le tableau comparatif des RMSLE :
+- le **traitement des `NA`** : quand `NA` signifie « équipement absent » (`PoolQC`, `MiscFeature`, `Alley`, `Fence`, `MasVnrType`, `FireplaceQu`, `Garage*`, `Bsmt*`), les surfaces et nombres sont remplacés par **0** et les catégories par la modalité **`Absent`** ; les vraies valeurs manquantes (`LotFrontage`, `Electrical`) sont imputées par la médiane ou le mode **à l'intérieur de chaque pli** ;
+- l'**ingénierie de variables** : `SurfaceTotale`, `AgeMaison`, `AgeRenovation`, `SallesDeBain`, et `MSSubClass` traité comme une catégorie ;
+- la **standardisation** des variables numériques et l'**encodage one-hot** des catégories ;
+- l'entraînement sur **`log1p(SalePrice)`**, puis le retour aux dollars avec `expm1`.
 
-| Modèle | Rôle |
-|---|---|
-| Référence (médiane) | baseline sans aucune variable, RMSLE élevé (environ 0,40) |
-| Ridge | régression linéaire régularisée, nettement meilleure |
-| Gradient boosting | meilleur score, environ 0,134 de RMSLE mesuré sur ce projet |
+**Découpages :** un jeu de validation de 20 % (292 maisons) est mis de côté ; les 80 % restants (1 168 maisons) servent à comparer les modèles par **validation croisée `KFold` à 5 plis** (`random_state=42`, mêmes plis pour tous). Le prétraitement est appris dans chaque pli pour éviter toute fuite de données. Le modèle retenu est ensuite réentraîné sur tout `train.csv` pour la soumission.
 
-Un RMSLE d'environ 0,134 correspond à une erreur relative de l'ordre de 13 à 14 % sur le prix. Le notebook affiche aussi les prédictions hors-pli (chaque maison est prédite par un modèle qui ne l'a jamais vue) et un graphique prix réel / prix prédit.
+**Métriques :** le **RMSLE** officiel (RMSLE bas = meilleur modèle) sert à choisir le modèle ; le **MAE en dollars** est ajouté comme complément concret pour lire les erreurs et la décision. Accuracy et ROC-AUC ne sont pas utilisées car il s'agit d'une régression continue, pas d'une classification.
 
-### 4.3 Soumission Kaggle
+**Hypothèses annoncées avant les résultats :**
 
-Le pipeline final est entraîné sur tout `train.csv`, puis utilisé pour prédire `test.csv`. Le fichier `data/submission.csv` est généré avec les colonnes `Id` et `SalePrice`, au format attendu par Kaggle.
+- H1 : la qualité et la surface suffisent à battre largement la médiane ;
+- H2 : Ridge bat nettement la référence ;
+- H3 : le gradient boosting fait un peu mieux que Ridge ;
+- H4 : les erreurs sont plus fortes sur les maisons chères et les cas atypiques ;
+- H5 : la crise de 2008 ralentit les ventes et/ou les prix autour de 2008–2009.
 
-**Réponse de la partie 4 :** oui, on peut prédire le prix de vente avec une bonne précision relative. Le gradient boosting bat largement la référence naïve et la régression Ridge, et le fichier de soumission est prêt à être envoyé sur Kaggle.
+### 4.2 Résultats mesurés
+
+| Modèle | RMSLE validation croisée (5 plis) | RMSLE validation (20 %) | MAE validation (20 %) |
+|---|---:|---:|---:|
+| Référence (médiane) | 0,3905 | 0,4323 | 59 568 $ |
+| Ridge | 0,1401 | 0,1377 | 16 458 $ |
+| Gradient boosting | **0,1338** | 0,1385 | **16 044 $** |
+
+- **H1 et H2 sont confirmées** : les deux modèles apprennent réellement quelque chose et battent très largement la référence.
+- **H3 est partiellement confirmée** : le gradient boosting a le meilleur RMSLE moyen en validation croisée, c'est donc lui qui est retenu par la règle fixée. Mais l'écart avec Ridge (environ 0,006) est inférieur à la variation entre plis ; sur la validation mise de côté, Ridge est même très légèrement devant (0,1377 contre 0,1385).
+- **H4 est partiellement confirmée** : l'erreur relative médiane est de 6,6 % dans le quartile le moins cher, 3,6 à 4,7 % au milieu et 7,7 % dans le quartile le plus cher. Les plus grosses erreurs en dollars concernent des maisons chères et des ventes `Partial` (ventes partielles ou non standard) ; les plus fortes erreurs relatives touchent de petites maisons anciennes vendues très bas.
+- Un RMSLE d'environ 0,14 correspond à une erreur relative typique de l'ordre de **14 à 15 %**, et le MAE d'environ **16 000 $** donne un ordre de grandeur concret.
+
+### 4.3 Crise de 2008, temps et fuite de données
+
+Le notebook examine le nombre de ventes, le prix médian et le prix médian par pi² par année :
+
+| Année | Ventes train | Ventes test | Prix médian | Prix médian par pi² | Qualité médiane |
+|---|---:|---:|---:|---:|---:|
+| 2006 | 314 | 305 | 163 995 $ | 121,2 $/pi² | 6 |
+| 2007 | 329 | 363 | 167 000 $ | 120,7 $/pi² | 6 |
+| 2008 | 304 | 318 | 164 000 $ | 119,7 $/pi² | 6 |
+| 2009 | 338 | 309 | 162 000 $ | 117,8 $/pi² | 6 |
+| 2010 | 175 | 164 | 155 000 $ | 121,1 $/pi² | 6 |
+
+- Le prix médian baisse d'environ **5 à 6 %** entre 2006 et 2010, et le volume de ventes chute surtout en **2010** ; la qualité médiane reste stable. **H5 est cohérente avec les données mais pas démontrée** : avec cinq années et quelques centaines de ventes par an, on ne peut pas attribuer ces variations avec certitude à la crise de 2008.
+- **Utiliser `YrSold` et `MoSold` n'est pas une fuite de données** : la date de vente est connue avant le prix final et figure aussi dans `test.csv`. Une fuite serait de laisser `SalePrice` dans les variables, de calculer des statistiques sur tout le jeu avant le découpage, ou d'utiliser des prix futurs.
+- En revanche, la validation croisée **aléatoire mélange les années** : pour prédire une vente future, elle est trop optimiste (biais temporel ou *look-ahead bias*). Un **découpage chronologique** entraîne sur 2006–2008 (947 maisons) et valide sur 2009–2010 (513 maisons) :
+
+| Modèle (split temporel) | RMSLE | MAE |
+|---|---:|---:|
+| Référence (médiane) | 0,4150 | 56 552 $ |
+| Ridge | **0,1339** | 16 675 $ |
+| Gradient boosting | 0,1457 | 17 122 $ |
+
+Cette fois Ridge fait mieux : le classement des modèles dépend donc du découpage, et le petit avantage du gradient boosting n'est pas solide. Retirer `YrSold` et `MoSold` ne change presque pas le RMSLE du gradient boosting (0,1460 contre 0,1457) : les dates seules n'apprennent pas la crise. Pour un usage réel, il faudrait ajouter un **indicateur de marché disponible au moment de la prédiction** (indice de prix local, taux de crédit, volume de ventes du mois…).
+
+### 4.4 Soumission Kaggle
+
+Le pipeline final (gradient boosting) est entraîné sur tout `train.csv`, puis utilisé pour prédire `test.csv`. Le fichier `data/submission.csv` est généré avec les colonnes `Id` et `SalePrice` (1 459 lignes), au format attendu par Kaggle.
+
+### 4.5 Réponse, limites et décision
+
+**Réponse de la partie 4 :** oui, on peut prédire le prix de vente avec une erreur relative typique d'environ **14 à 15 %** (RMSLE 0,134 en validation croisée, 0,139 sur la validation mise de côté), très loin devant la référence naïve (RMSLE 0,39–0,43). Le gradient boosting est retenu par la règle de validation croisée, mais Ridge est un choix presque équivalent, plus simple et parfois meilleur selon le découpage.
+
+**Limites du modèle choisi :**
+
+- écart très petit entre Ridge et le gradient boosting : le « meilleur » dépend du découpage ;
+- validation aléatoire qui mélange 2006–2010 : pour des ventes futures, le score serait probablement moins bon (0,146 sur 2009–2010 pour le gradient boosting) ;
+- crise de 2008 difficile à apprendre avec cinq années, peu de ventes en 2010 et aucun indicateur de marché externe ;
+- erreurs plus grandes sur les cas extrêmes : maisons très chères, ventes `Partial` ou atypiques, petites maisons anciennes vendues très bas ;
+- données observationnelles et locales (Ames, 2006–2010) : pas de causalité ni de transposition directe sans réentraînement ;
+- imputations simples (médiane pour les vraies valeurs manquantes numériques, mode pour les catégorielles).
+
+**Usage réel et décision :** le modèle est une **aide à la décision**, pas un décideur automatique. Il sert à comparer un prix demandé ou offert à la prédiction : au-delà de la marge d'erreur typique (environ 15 %), le bien paraît cher ou intéressant ; dans la marge, il faut une visite ou une expertise. Il aide à fixer un prix de mise en vente, préparer une négociation ou repérer une anomalie, mais ne prédit pas l'évolution future du marché et ne remplace pas une expertise immobilière.
 
 ---
 
@@ -247,7 +302,7 @@ Le pipeline final est entraîné sur tout `train.csv`, puis utilisé pour prédi
 | 1 | Qu'ai-je ? | 1 460 maisons d'entraînement, 79 variables explicatives, une cible `SalePrice` asymétrique. |
 | 2 | Puis-je faire confiance aux données ? | Oui : pas de doublon, données cohérentes ; 19 colonnes avec des manquants surtout porteurs de sens ; quelques valeurs extrêmes à surveiller. |
 | 3 | Que racontent les variables ? | Le prix dépend surtout de la qualité globale, de la surface habitable, du sous-sol, du garage, de l'année et du quartier. |
-| 4 | Peut-on prédire le prix ? | Oui : le gradient boosting atteint environ 0,14 de RMSLE en validation croisée, très loin devant la médiane, et produit une soumission Kaggle valide. |
+| 4 | Peut-on prédire le prix ? | Oui : le gradient boosting atteint environ 0,134 de RMSLE en validation croisée (MAE ≈ 16 000 $), très loin devant la référence médiane (≈ 0,39), et produit une soumission Kaggle valide. |
 
 **Conclusion générale :** ce premier atelier pose les bases d'un projet de régression complet : exploration, nettoyage, ingénierie de variables, pipeline scikit-learn, validation croisée et soumission. Il reste volontairement simple pour être complété ensuite.
 
@@ -256,20 +311,22 @@ Le pipeline final est entraîné sur tout `train.csv`, puis utilisé pour prédi
 ## 6. Limites de l'analyse
 
 - **Analyse observationnelle** : les corrélations observées ne prouvent pas de causalité.
-- **Valeurs manquantes** : l'imputation médiane/mode est simple ; distinguer les vrais manquants des « équipements absents » pourrait améliorer le modèle.
-- **Valeurs extrêmes** : les maisons à `GrLivArea` > 4 000 pi² sont conservées dans l'entraînement ; les retirer ou les traiter pourrait stabiliser les prédictions.
+- **Valeurs manquantes** : les `NA` « équipement absent » sont remplacés par 0 ou `Absent` ; les vraies valeurs manquantes sont imputées par la médiane ou le mode, ce qui reste simple (par exemple `LotFrontage` par quartier serait plus fin).
+- **Valeurs extrêmes et ventes atypiques** : maisons très chères, ventes `Partial` ou petites maisons vendues très bas sont mal prédites ; les retirer ou les traiter pourrait stabiliser le modèle.
+- **Validation aléatoire** : elle mélange les années 2006–2010 ; sur un découpage chronologique 2006–2008 → 2009–2010, Ridge (0,134) devance le gradient boosting (0,146).
+- **Crise de 2008** : effet modeste et visible surtout sur le volume de ventes en 2010, difficile à attribuer avec certitude à la crise avec seulement cinq années et sans indicateur macroéconomique.
 - **Score de validation** : la validation croisée est une estimation ; le score Kaggle public/privé peut différer légèrement.
-- **Modèle simple** : un seul gradient boosting avec des hyperparamètres fixes, sans recherche d'optimisation ni ensemble de modèles.
+- **Modèle simple** : deux modèles avec des hyperparamètres fixes, sans recherche d'optimisation ni ensemble de modèles.
 
 ---
 
 ## 7. Pistes pour la suite
 
 - Nettoyer les valeurs extrêmes de `GrLivArea` avant l'entraînement (sans les retirer du test).
-- Remplacer les `NaN` catégoriels par une modalité explicite `Absent` avant l'encodage.
+- Ajouter un indicateur de marché externe disponible au moment de la prédiction (indice de prix local, taux de crédit, volume de ventes) pour mieux tenir compte des crises comme celle de 2008.
 - Tester d'autres encodeurs (target encoding pour `Neighborhood`) et des modèles d'ensemble (Random Forest, XGBoost, LightGBM).
-- Optimiser les hyperparamètres du gradient boosting par validation croisée.
-- Comparer les erreurs par gamme de prix pour vérifier que le modèle n'est pas biaisé sur le haut du marché.
+- Optimiser les hyperparamètres du gradient boosting et de Ridge par validation croisée temporelle.
+- Comparer les erreurs par gamme de prix et par `SaleCondition` pour vérifier que le modèle n'est pas biaisé sur le haut du marché ni sur les ventes partielles.
 
 ---
 
