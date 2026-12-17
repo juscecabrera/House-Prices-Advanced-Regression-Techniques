@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.git/
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+Notebook/
+tests/
