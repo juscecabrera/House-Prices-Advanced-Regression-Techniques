@@ -16,6 +16,51 @@ Ce dépôt est un **point de départ** : le notebook ne cherche pas encore à op
 
 ---
 
+## QUID — cadrage du projet
+
+### Q — Question
+
+**Nous prédisons le prix de vente (`SalePrice`) d'une maison à Ames (Iowa) à partir de ses caractéristiques physiques, de son terrain, de son quartier et des conditions de vente.**
+
+1. **Cible et observation :** `SalePrice` (variable numérique continue, en dollars) pour une ligne = une maison vendue. Les variables explicatives décrivent le bien (surface, qualité, année, garage, sous-sol…), son environnement (quartier, proximité d'une route ou d'une voie ferrée) et la vente (type, condition, mois, année).
+2. **Instant de décision :** au moment de l'estimation, **avant de connaître le prix final**, avec les informations disponibles au moment de la vente. Les données historiques couvrent les ventes de **2006 à 2010** ; le prix n'est connu qu'après la transaction.
+3. **Usage :** aider un vendeur, un acheteur ou un agent immobilier à **fixer un prix de mise en vente**, repérer un bien sous-évalué ou surévalué, et prioriser les expertises. La prédiction reste une aide à la décision, pas une expertise immobilière.
+
+### U — Unité d'observation et origine
+
+1. **Une ligne représente :** une transaction immobilière, c'est-à-dire une maison vendue à Ames (Iowa) entre 2006 et 2010. `train.csv` contient 1 460 lignes et 81 colonnes (`Id` + 79 variables explicatives + `SalePrice`) ; `test.csv` contient 1 459 lignes sans la cible.
+2. **Variables disponibles :** au moment de la vente, on dispose des caractéristiques du bien (terrain, bâtiment, qualité, sous-sol, intérieur, garage, extérieur), de son quartier et des conditions de vente (`SaleType`, `SaleCondition`, `MoSold`, `YrSold`). `SalePrice` est la cible, connue seulement après la transaction ; `Id` identifie la ligne.
+3. **Source partagée :** oui, toutes les lignes viennent du **Ames Housing Dataset**, compilé par **Dean De Cock** et utilisé pour la compétition Kaggle. Les maisons partagent la même ville, les mêmes quartiers et la même période : les observations ne sont donc pas parfaitement indépendantes, même si chaque ligne correspond à un bien distinct.
+4. **Ordre temporel :** oui. `YrSold` (2006–2010) et `MoSold` (1–12) donnent la date de vente ; `YearBuilt`, `YearRemodAdd` et `GarageYrBlt` donnent des dates de construction. L'ordre des lignes du CSV n'est pas garanti : pour une validation temporelle, il faut trier explicitement par `YrSold` puis `MoSold`.
+
+### I — Indicateur : règle du score
+
+1. **Nom exact et sens de la métrique :** le concours Kaggle évalue les soumissions avec le **Root Mean Squared Logarithmic Error (RMSLE)**, c'est-à-dire le RMSE calculé entre `log1p(SalePrice)` prédit et `log1p(SalePrice)` réel :
+
+   ```text
+   RMSLE = sqrt(mean((log1p(y_pred) - log1p(y_true))²))
+   ```
+
+   Plus le score est **bas**, meilleur est le modèle. Cette métrique pénalise les erreurs relatives et, en pratique, les fortes sous-estimations.
+2. **Valeur attendue :** une **valeur numérique continue positive en dollars ($)** pour chaque `Id` de `test.csv`. Il n'y a ni classe ni probabilité à prédire. La soumission contient exactement deux colonnes : `Id` et `SalePrice`.
+3. **Même calcul en validation locale :** oui. Dans le notebook, on transforme la cible avec `y_log = np.log1p(y)` puis on utilise `cross_val_score(..., scoring="neg_root_mean_squared_error")` sur `y_log` : le score négatif est multiplié par −1 pour obtenir le RMSLE. On peut aussi calculer directement `np.sqrt(mean_squared_error(np.log1p(y_true), np.log1p(y_pred)))`. L'**accuracy n'a pas de sens** pour une régression continue ; le **MAE en dollars** peut être affiché comme complément, mais il ne remplace pas le RMSLE officiel.
+4. **Scores comparables :** on ne compare que des RMSLE obtenus avec les **mêmes plis**, la **même transformation de la cible** et la **même métrique**. On ne compare pas un RMSE en dollars avec un RMSLE, ni un score d'entraînement avec un score de validation.
+
+### D — Décision : règle de choix
+
+1. **Choisir sur la validation locale :** on retient le modèle qui a le **RMSLE moyen le plus bas en validation croisée à 5 plis**, et non celui qui a le meilleur score sur l'entraînement ou sur le leaderboard public.
+2. **Garder le même découpage :** tous les modèles sont comparés sur les mêmes plis `KFold(n_splits=5, shuffle=True, random_state=42)` ; on ne change pas le découpage entre deux essais.
+3. **Limiter les essais :** on teste un petit nombre de modèles et d'hyperparamètres prédéfinis (référence médiane, Ridge, gradient boosting). Multiplier les essais en regardant le score public augmente le risque de sur-ajustement au leaderboard.
+4. **Documenter les limites et le coût :** les données sont observationnelles (corrélation ≠ causalité), il n'y a que 1 460 maisons d'entraînement, les valeurs extrêmes et les imputations simples peuvent biaiser le modèle, et le découpage aléatoire de Kaggle ne représente pas une validation temporelle. Coût : entraînement local de quelques secondes à quelques minutes sur CPU, sans GPU ; l'application Streamlit réentraîne le pipeline au démarrage. Sur ce projet, le gradient boosting obtient un **RMSLE hors-pli d'environ 0,134**, à comparer à la référence naïve (médiane) autour de 0,40.
+
+### État d'avancement
+
+- [x] **EDA** : réalisée dans `Notebook/atelier_house_prices.ipynb` (parties 1 à 3).
+- [x] **Dictionnaire des données** : ajouté au notebook, avec les 81 variables décrites en français.
+- [x] **Premier modèle et soumission** : partie 4 du notebook, fichier `data/submission.csv` généré.
+
+---
+
 ## 1. Structure du dépôt
 
 ```text
@@ -53,8 +98,10 @@ data/
 
 - `train.csv` : 1 460 lignes et 81 colonnes, dont `Id`, 79 variables explicatives et la cible `SalePrice`.
 - `test.csv` : 1 459 lignes et 80 colonnes (les mêmes variables explicatives sans `SalePrice`).
-- `data_description.txt` : description de chaque variable et de ses modalités.
+- `data_description.txt` : description officielle de chaque variable et de ses modalités.
 - La soumission attendue par Kaggle contient deux colonnes : `Id` et `SalePrice`.
+
+Le notebook contient également un **dictionnaire des données traduit en français**, qui décrit les 81 colonnes et regroupe les variables par thème (terrain, bâtiment, sous-sol, intérieur, garage et extérieur, vente).
 
 ---
 
@@ -85,7 +132,9 @@ Bibliothèques utilisées : `pandas`, `numpy`, `matplotlib`, `seaborn` et `sciki
 - quelques lignes (`head`, `sample`) pour voir à quoi ressemble une maison ;
 - la liste des variables, leurs types et leurs valeurs manquantes ;
 - les premiers ordres de grandeur (`describe`) ;
-- le dictionnaire `data_description.txt` et les statistiques de la cible `SalePrice`.
+- le dictionnaire officiel `data_description.txt` ;
+- un **dictionnaire des données en français** : les 81 variables (identifiant, cible et 79 variables explicatives) avec leur catégorie, leur type, leur signification et leurs modalités ou unités ;
+- les statistiques de la cible `SalePrice`.
 
 ### Ce que l'on apprend
 
@@ -180,9 +229,9 @@ Le notebook affiche le tableau comparatif des RMSLE :
 |---|---|
 | Référence (médiane) | baseline sans aucune variable, RMSLE élevé (environ 0,40) |
 | Ridge | régression linéaire régularisée, nettement meilleure |
-| Gradient boosting | meilleur score, généralement autour de 0,13–0,15 de RMSLE |
+| Gradient boosting | meilleur score, environ 0,134 de RMSLE mesuré sur ce projet |
 
-Un RMSLE d'environ 0,14 correspond à une erreur relative de l'ordre de 14 % sur le prix. Le notebook affiche aussi les prédictions hors-pli (chaque maison est prédite par un modèle qui ne l'a jamais vue) et un graphique prix réel / prix prédit.
+Un RMSLE d'environ 0,134 correspond à une erreur relative de l'ordre de 13 à 14 % sur le prix. Le notebook affiche aussi les prédictions hors-pli (chaque maison est prédite par un modèle qui ne l'a jamais vue) et un graphique prix réel / prix prédit.
 
 ### 4.3 Soumission Kaggle
 
