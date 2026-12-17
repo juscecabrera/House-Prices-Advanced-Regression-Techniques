@@ -46,18 +46,17 @@ Ce dépôt est un **point de départ** : le notebook ne cherche pas encore à op
 3. **Même calcul en validation locale :** oui. Dans le notebook, on transforme la cible avec `y_log = np.log1p(y)` puis on utilise `cross_val_score(..., scoring="neg_root_mean_squared_error")` sur `y_log` : le score négatif est multiplié par −1 pour obtenir le RMSLE. On peut aussi calculer directement `np.sqrt(mean_squared_error(np.log1p(y_true), np.log1p(y_pred)))`. L'**accuracy n'a pas de sens** pour une régression continue ; le **MAE en dollars** peut être affiché comme complément, mais il ne remplace pas le RMSLE officiel.
 4. **Scores comparables :** on ne compare que des RMSLE obtenus avec les **mêmes plis**, la **même transformation de la cible** et la **même métrique**. On ne compare pas un RMSE en dollars avec un RMSLE, ni un score d'entraînement avec un score de validation.
 
-### D — Décision : règle de choix
+### D — Décision : règle métier
 
-1. **Choisir sur la validation locale :** on retient le modèle qui a le **RMSLE moyen le plus bas en validation croisée à 5 plis**, et non celui qui a le meilleur score sur l'entraînement ou sur le leaderboard public.
-2. **Garder le même découpage :** tous les modèles sont comparés sur les mêmes plis `KFold(n_splits=5, shuffle=True, random_state=42)` ; on ne change pas le découpage entre deux essais.
-3. **Limiter les essais :** on teste un petit nombre de modèles et d'hyperparamètres prédéfinis (référence médiane, Ridge, gradient boosting). Multiplier les essais en regardant le score public augmente le risque de sur-ajustement au leaderboard.
-4. **Documenter les limites et le coût :** les données sont observationnelles (corrélation ≠ causalité), il n'y a que 1 460 maisons d'entraînement, les valeurs extrêmes et les imputations simples peuvent biaiser le modèle, et le découpage aléatoire de Kaggle ne représente pas une validation temporelle. Coût : entraînement local de quelques secondes à quelques minutes sur CPU, sans GPU ; l'application Streamlit réentraîne le pipeline au démarrage. Sur ce projet, le gradient boosting obtient un **RMSLE hors-pli d'environ 0,134**, à comparer à la référence naïve (médiane) autour de 0,40.
+Le modèle est déjà choisi (gradient boosting, RMSLE hors-pli d'environ 0,134). **D n'est pas le choix du modèle : c'est la décision métier que cette prédiction permet de prendre**, et les cas où elle ne suffit pas à la prendre.
 
-### État d'avancement
-
-- [x] **EDA** : réalisée dans `Notebook/atelier_house_prices.ipynb` (parties 1 à 3).
-- [x] **Dictionnaire des données** : ajouté au notebook, avec les 81 variables décrites en français.
-- [x] **Premier modèle et soumission** : partie 4 du notebook, fichier `data/submission.csv` généré.
+1. **Décision à prendre :** pour une maison dont on connaît les caractéristiques, décider si le prix envisagé (prix demandé, offre ou mise en vente) est **bas, juste ou élevé** par rapport à la valeur estimée, puis agir : acheter, négocier, afficher ce prix ou renoncer.
+2. **Règle :** on compare le prix envisagé au `SalePrice` prédit.
+   - prix nettement **au-dessus** de la prédiction, au-delà de l'erreur typique (environ 13 à 14 %) → le prix est **élevé** : ne pas acheter à ce niveau, ou baisser la mise en vente ;
+   - prix nettement **en dessous** → le prix est **bas** : opportunité d'achat, ou marge pour relever le prix affiché ;
+   - écart **dans la bande d'erreur** → le prix est **juste** : la prédiction ne justifie pas une action forte.
+3. **Décision que ce modèle ne permet pas :** il ne dit pas si le marché d'Ames va **monter ou baisser**. Il estime le prix d'une maison donnée au moment de la vente. Trancher une tendance de marché demanderait une autre question, une autre unité d'observation et un autre indicateur.
+4. **La prédiction aide, ou elle n'aide pas :** avec un RMSLE d'environ 0,134, l'estimation suffit pour signaler un bien clairement sous-évalué ou surévalué. Elle ne suffit pas pour trancher un écart de quelques pourcents, ni pour remplacer une expertise. Si l'écart reste inférieur à l'erreur typique, on ne prend pas la décision sur la seule prédiction.
 
 ---
 
